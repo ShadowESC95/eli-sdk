@@ -1,0 +1,15 @@
+{
+  "id": "files_mcp",
+  "name": "Files (MCP)",
+  "version": "1.0.0",
+  "description": "Read files under a folder you choose.",
+  "author": "Acme Ltd",
+  "license": "Apache-2.0",
+  "kind": "mcp",
+  "permissions": ["filesystem_read"],
+  "mcp": {
+    "transport": "stdio",
+    "command": "npx",
+    "args": ["-y", "@modelcontextprotocol/server-filesystem", "/path/you/choose"]
+  }
+}

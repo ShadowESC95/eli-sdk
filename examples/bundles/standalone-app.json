@@ -1,0 +1,13 @@
+{
+  "contract": 2,
+  "id": "acme-studio",
+  "title": "Acme Studio",
+  "version": "2.1.0",
+  "publisher": "Acme Ltd",
+  "command": ["/opt/acme-studio/acme-studio", "--from-eli"],
+  "needs": ["server"],
+  "core": ">=3.0,<4",
+  "capabilities": ["server.chat"],
+  "data": { "folder": "acme-studio" },
+  "upgrade": { "data_version": 3, "migrates_from": 2 }
+}

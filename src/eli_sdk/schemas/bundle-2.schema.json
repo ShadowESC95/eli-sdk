@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ShadowESC95/eli-sdk/schemas/bundle-2.schema.json",
+  "title": "ELI bundle description, contract 2",
+  "type": "object",
+  "required": ["contract", "id", "version", "core", "data"],
+  "anyOf": [{ "required": ["launch"] }, { "required": ["command"] }],
+  "properties": {
+    "contract": { "const": 2 },
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,47}$" },
+    "title": { "type": "string" },
+    "summary": { "type": "string" },
+    "version": { "type": "string", "pattern": "^v?\\d+(\\.\\d+)*" },
+    "edition": { "type": "string" },
+    "icon": { "type": "string" },
+    "publisher": { "type": "string" },
+    "launch": { "type": "string", "pattern": "^[A-Za-z_][\\w.]*:[A-Za-z_]\\w*$" },
+    "command": { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1 },
+    "needs": { "type": "array", "items": { "enum": ["server"] } },
+    "core": {
+      "oneOf": [
+        { "type": "string" },
+        {
+          "type": "object",
+          "properties": {
+            "min": { "type": "string" },
+            "max": { "type": "string" },
+            "below": { "type": "string" }
+          },
+          "additionalProperties": false,
+          "minProperties": 1
+        }
+      ]
+    },
+    "capabilities": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$" }
+    },
+    "data": {
+      "type": "object",
+      "required": ["folder"],
+      "properties": { "folder": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$" } }
+    },
+    "upgrade": {
+      "type": "object",
+      "properties": {
+        "data_version": { "type": "integer", "minimum": 1 },
+        "migrates_from": { "type": "integer", "minimum": 1 }
+      }
+    }
+  }
+}

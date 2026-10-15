@@ -1,0 +1,25 @@
+{
+  "id": "notes_sync",
+  "name": "Notes Sync",
+  "version": "2.0.0",
+  "description": "Keep ELI's notes in step with your own server.",
+  "author": "Acme Ltd",
+  "license": "Proprietary",
+  "license_url": "https://acme.example/notes-sync/licence",
+  "kind": "plugin",
+  "permissions": ["network", "filesystem_read"],
+  "sha256": "1b3d5f7a9c2e4f6a8b0d1c3e5f7a9b2c4d6e8f0a1b3c5d7e9f2a4b6c8d0e1f3a",
+  "source": "https://acme.example/eli/notes_sync.py",
+  "purchase": {
+    "model": "perpetual",
+    "price": 12,
+    "currency": "EUR",
+    "purchase_url": "https://acme.example/notes-sync/buy"
+  },
+  "entitlement": { "method": "publisher_api" },
+  "support_url": "https://acme.example/support",
+  "privacy_url": "https://acme.example/privacy",
+  "terms_url": "https://acme.example/terms",
+  "eli_min_version": "3.0.0",
+  "eli_max_version": "3.99.0"
+}

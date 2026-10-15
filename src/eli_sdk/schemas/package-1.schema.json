@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ShadowESC95/eli-sdk/schemas/package-1.schema.json",
+  "title": "ELI marketplace package manifest, schema 1",
+  "type": "object",
+  "required": ["id", "name", "version", "description", "author", "license"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,47}$" },
+    "name": { "type": "string", "minLength": 1 },
+    "version": { "type": "string", "pattern": "^\\d+\\.\\d+(\\.\\d+)?([-+][0-9A-Za-z.-]+)?$" },
+    "description": { "type": "string", "minLength": 1 },
+    "author": { "type": "string", "minLength": 1 },
+    "publisher": { "type": "string" },
+    "license": { "type": "string", "minLength": 1 },
+    "kind": { "enum": ["plugin", "mcp", "bundle", "integration"] },
+    "permissions": { "type": "array", "items": { "type": "string" } },
+    "pip": { "type": "array", "items": { "type": "string" } },
+    "sha256": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" },
+    "price": { "type": "number", "minimum": 0 },
+    "currency": { "type": "string" },
+    "purchase": {
+      "type": "object",
+      "properties": {
+        "model": { "enum": ["free", "perpetual", "subscription", "trial", "external"] },
+        "price": { "type": "number", "minimum": 0 },
+        "currency": { "type": "string" },
+        "price_display": { "type": "string" },
+        "purchase_url": { "type": "string", "pattern": "^https://" }
+      }
+    },
+    "entitlement": {
+      "type": "object",
+      "properties": { "method": { "enum": ["none", "local_key", "publisher_api", "marketplace"] } }
+    },
+    "eli_min_version": { "type": "string" },
+    "eli_max_version": { "type": "string" },
+    "mcp": {
+      "type": "object",
+      "properties": {
+        "transport": { "enum": ["stdio", "http"] },
+        "command": { "type": "string" },
+        "args": { "type": "array", "items": { "type": "string" } },
+        "url": { "type": "string" }
+      }
+    },
+    "source": { "type": "string", "pattern": "^https?://" },
+    "homepage": { "type": "string", "pattern": "^https?://" },
+    "support_url": { "type": "string", "pattern": "^https?://" },
+    "privacy_url": { "type": "string", "pattern": "^https?://" },
+    "terms_url": { "type": "string", "pattern": "^https?://" },
+    "license_url": { "type": "string", "pattern": "^https?://" }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "contract": 2,
+  "id": "vr",
+  "title": "ELI VR",
+  "summary": "ELI's rooms as places to stand in, in a headset or on a monitor",
+  "version": "0.9.2",
+  "edition": "vr",
+  "publisher": "ELI",
+  "launch": "eli_vr.bundle:launch",
+  "needs": ["server"],
+  "core": { "min": "3.0.131", "below": "4" },
+  "capabilities": ["server.chat", "server.speech_in", "server.speech_out", "server.world_feed"],
+  "data": { "folder": "ELI_VR" },
+  "upgrade": { "data_version": 1, "migrates_from": 1 }
+}

@@ -1,0 +1,14 @@
+{
+  "contract": 2,
+  "id": "legal",
+  "title": "ELI Legal",
+  "summary": "Governed legal case preparation in a window of its own",
+  "version": "0.6.1",
+  "edition": "legal",
+  "publisher": "ELI",
+  "launch": "eli_legal.bundle:launch",
+  "core": { "min": "3.0", "below": "4" },
+  "capabilities": ["model.generate", "settings.read"],
+  "data": { "folder": "ELI_Legal" },
+  "upgrade": { "data_version": 1, "migrates_from": 1 }
+}

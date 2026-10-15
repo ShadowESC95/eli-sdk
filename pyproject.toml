@@ -1,0 +1,57 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "eli-sdk"
+dynamic = ["version"]
+description = "Licence keys, the bundle contract and marketplace packages for building on ELI"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+authors = [{ name = "Jason Fitzgibbon Bridgeman", email = "jaybridgeman0095@gmail.com" }]
+keywords = ["eli", "sdk", "bundles", "plugins", "mcp", "licensing"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: Apache Software License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Typing :: Typed",
+]
+dependencies = ["cryptography>=42"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6", "jsonschema>=4.21"]
+
+[project.urls]
+Homepage = "https://github.com/ShadowESC95/eli-sdk"
+Issues = "https://github.com/ShadowESC95/eli-sdk/issues"
+Changelog = "https://github.com/ShadowESC95/eli-sdk/blob/main/CHANGELOG.md"
+
+[project.scripts]
+eli-sdk = "eli_sdk.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "eli_sdk.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+eli_sdk = ["py.typed", "eli.pub", "schemas/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM"]

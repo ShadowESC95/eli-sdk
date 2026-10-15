@@ -1,0 +1,10 @@
+ELI SDK
+Copyright 2026 Jason Fitzgibbon Bridgeman
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This SDK describes how software works with ELI: licence keys, the bundle
+contract and marketplace packages. It does not contain ELI, which is
+proprietary and licensed separately under the ELI End User Licence Agreement.
+Building on the SDK does not require a licence to ELI's own code, and gives
+none.
