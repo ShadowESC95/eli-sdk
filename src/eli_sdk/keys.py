@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import tempfile
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
@@ -252,11 +253,29 @@ def entitlement(product: str, licenses: Iterable[License], *, version: str | Ver
     return Entitlement(product, False, reason)
 
 
+def shared_directory() -> Path:
+    """Where every ELI product keeps the keys it has been given, so a key activated in one is
+    seen by the others. ELI_KEYS_DIR overrides it."""
+    override = os.environ.get("ELI_KEYS_DIR", "").strip()
+    if override:
+        return Path(override).expanduser()
+    if os.name == "nt":
+        return Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "ELI Keys"
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "ELI Keys"
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "eli-keys"
+
+
 class KeyStore:
-    """Licence keys kept as files, one per product, in a folder the application owns."""
+    """Licence keys kept as files, one per product, in a folder."""
 
     def __init__(self, directory: str | os.PathLike[str]):
         self.directory = Path(directory).expanduser()
+
+    @classmethod
+    def shared(cls) -> KeyStore:
+        """The folder every ELI product reads and writes (shared_directory)."""
+        return cls(shared_directory())
 
     def _path(self, product: str) -> Path:
         return self.directory / f"{product}.key"

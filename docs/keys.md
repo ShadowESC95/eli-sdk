@@ -49,6 +49,20 @@ Format 2 exists so that an ELI build from before bundle keys refuses a bundle's 
 That build ignores `product`, so a format 1 bundle key would have opened ELI for someone who
 bought only the bundle.
 
+## Where keys live
+
+`KeyStore.shared()` is the folder every ELI product reads and writes, so a key activated in ELI v3
+is seen by ELI Legal and ELI VR, and the other way round. It holds one `<product>.key` file per
+product, readable only by the user.
+
+| System | Folder |
+|---|---|
+| Linux | `$XDG_CONFIG_HOME/eli-keys` (`~/.config/eli-keys`) |
+| macOS | `~/Library/Application Support/ELI Keys` |
+| Windows | `%APPDATA%\ELI Keys` |
+
+`ELI_KEYS_DIR` overrides it. A key that no longer verifies is ignored, never trusted.
+
 ## What a key grants
 
 A product is covered by a key of its own or, for a bundle, by an ELI key that includes it.

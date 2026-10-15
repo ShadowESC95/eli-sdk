@@ -170,3 +170,15 @@ def test_elis_own_key_ships_with_the_sdk_and_is_the_default(issuer):
     assert isinstance(eli_public_key(), Ed25519PublicKey)
     with pytest.raises(InvalidKey, match="signature"):
         read_key(issuer.key())          # a stranger's key is not ELI's
+
+
+def test_every_product_shares_one_key_folder(issuer, tmp_path, monkeypatch):
+    from eli_sdk.keys import shared_directory
+    monkeypatch.setenv("ELI_KEYS_DIR", str(tmp_path / "shared"))
+    assert KeyStore.shared().directory == tmp_path / "shared"
+    KeyStore.shared().add(issuer.key(includes={"legal": 1}), issuer.public_pem)
+    assert KeyStore.shared().entitlement("legal", issuer.public_pem, version="0.6.1").granted
+    monkeypatch.delenv("ELI_KEYS_DIR")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
+    if os.name != "nt" and __import__("sys").platform != "darwin":
+        assert shared_directory() == tmp_path / "cfg" / "eli-keys"
