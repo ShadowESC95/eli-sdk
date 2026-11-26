@@ -45,7 +45,12 @@ A key is refused when:
 - `version` isn't 1 or 2, or doesn't match the product (1 for `eli`, 2 for a bundle);
 - `tier` isn't one of the four;
 - `product` isn't a product this SDK knows (a newer SDK may);
-- a bundle's key has `includes`, or `includes` names something that isn't an official bundle.
+- a bundle's key has `includes`, or `includes` names something that isn't a valid bundle id.
+
+A bundle an ELI v3 key includes that this SDK does not know yet (released later) is allowed: it
+grants nothing here and the key still opens everything else. A new bundle is made known with
+`eli_sdk.products.register_product(id, label)`: the licence tool does it from its catalogue, a
+new bundle's own program for its own id.
 
 Format 2 exists so that an ELI build from before bundle keys refuses a bundle's key outright.
 That build ignores `product`, so a format 1 bundle key would have opened ELI for someone who

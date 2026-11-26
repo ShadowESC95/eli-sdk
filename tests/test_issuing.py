@@ -150,3 +150,24 @@ def test_a_trial_key_never_takes_a_paid_keys_place(master, tmp_path):
 
 def test_the_public_half_of_a_key_is_what_verifies(master):
     assert public_pem_of(master[0]) == master[1]
+
+
+def test_a_future_bundle_is_issued_and_older_builds_still_honour_the_rest(master):
+    from eli_sdk.products import OFFICIAL_BUNDLES, register_product
+
+    _, lic = issue("eli", "pro", master[0], public_key=master[1], includes={"legal": 1})
+    assert lic.includes == {"legal": 1}
+    body = licence_body("eli", "pro", includes={"legal": 1})
+    body["includes"]["medical"] = 1  # a bundle released after this SDK
+    key = sign_key(body, master[0], public_key=master[1])
+    older = read_key(key, master[1])
+    assert entitlement("legal", [older]).included, "the key still opens what this build knows"
+    assert entitlement("medical", [older]).included, "and the new bundle's own program honours it"
+    try:
+        register_product("medical", "ELI Medical")
+        own, lic2 = issue("medical", "pro", master[0], public_key=master[1])
+        assert lic2.product == "medical" and lic2.format == 2 and lic2.label == "ELI Medical"
+    finally:
+        OFFICIAL_BUNDLES.pop("medical", None)
+    with pytest.raises(InvalidKey, match="not .*know"):
+        read_key(own, master[1])
