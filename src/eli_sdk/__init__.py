@@ -1,7 +1,7 @@
 """Build on ELI: licence keys, the bundle contract and marketplace packages."""
 from __future__ import annotations
 
-__version__ = "1.2.0"
+__version__ = "1.2.1"
 
 from .bundles import CONTRACT, Bundle, BundleReport, check_bundle, read_bundle
 from .errors import InvalidKey, InvalidManifest, SDKError

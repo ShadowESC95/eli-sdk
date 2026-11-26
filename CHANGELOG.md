@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.1 — 2026-11-26
+
+- The local trial's record is kept in the key store's own folders (`eli-keys`, `ELI Keys`) on
+  every system, never a generic `eli` folder another ELI product uses (ELI v2 keeps its data in
+  `~/.local/share/eli`). The fallback machine id is `~/.eli-keys-machine-id`.
+
 ## 1.2.0 — 2026-11-26
 
 - Issuing: `eli_sdk.issuing` makes keys (`issue`, `licence_body`, `sign_key`), issuer
