@@ -124,6 +124,44 @@ def _cmd_new_key(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_machine(args: argparse.Namespace) -> int:
+    from .machine import fingerprint
+
+    fp = fingerprint()
+    _emit(args, {"machine": fp}, [fp])
+    return 0
+
+
+def _cmd_manifest(args: argparse.Namespace) -> int:
+    """Build a release manifest of a product's Python files and sign it with the release key
+    (ELI_RELEASE_SIGNING_KEY: the PEM itself or a path to it)."""
+    from .integrity import MANIFEST_NAME, build_manifest, sign_manifest
+
+    secret = os.environ.get("ELI_RELEASE_SIGNING_KEY", "").strip()
+    if not secret:
+        raise SystemExit("eli-sdk: set ELI_RELEASE_SIGNING_KEY to the release-signing key")
+    key = secret if "-----BEGIN" in secret else Path(secret).expanduser().read_bytes()
+    root = Path(args.root)
+    manifest = build_manifest(root, args.packages, product=args.product, version=args.release)
+    out = Path(args.out) if args.out else root / MANIFEST_NAME
+    out.write_text(sign_manifest(manifest, key) + "\n", encoding="utf-8")
+    _emit(args, {"manifest": str(out), "files": len(manifest["files"])},
+          [f"signed {len(manifest['files'])} files into {out}"])
+    return 0
+
+
+def _cmd_check_tree(args: argparse.Namespace) -> int:
+    from .integrity import check_tree, find_manifest
+
+    root = Path(args.root)
+    token = Path(args.manifest).read_text(encoding="utf-8") if args.manifest else find_manifest(root)
+    problems = check_tree(root, token, product=args.product, version=args.release,
+                          public_key=args.public_key)
+    _emit(args, {"ok": not problems, "problems": problems},
+          problems or ["installed code matches the release"])
+    return 0 if not problems else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="eli-sdk", description=__doc__)
     parser.add_argument("--version", action="version", version=f"eli-sdk {__version__}")
@@ -152,6 +190,25 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--artifact", help="the file being released; sets sha256 from it")
     p.add_argument("--sign", help="your raw Ed25519 private key file")
     p.set_defaults(func=_cmd_release)
+
+    p = sub.add_parser("machine", help="this machine's fingerprint, as trial keys name it")
+    p.set_defaults(func=_cmd_machine)
+
+    p = sub.add_parser("manifest", help="sign a release manifest of a product's Python files")
+    p.add_argument("root", help="the folder the packages are in")
+    p.add_argument("packages", nargs="+", help="package folders (or files) relative to root")
+    p.add_argument("--product", required=True)
+    p.add_argument("--release", required=True, help="the product version being released")
+    p.add_argument("--out", help="where to write it (default: ROOT/RELEASE.manifest)")
+    p.set_defaults(func=_cmd_manifest)
+
+    p = sub.add_parser("check-tree", help="check installed code against its release manifest")
+    p.add_argument("root")
+    p.add_argument("--product", required=True)
+    p.add_argument("--release", required=True)
+    p.add_argument("--manifest", help="the manifest file (default: ROOT/RELEASE.manifest)")
+    p.add_argument("--public-key", help="check against this PEM instead of ELI's release key")
+    p.set_defaults(func=_cmd_check_tree)
 
     p = sub.add_parser("new-key", help="make a signing key for your releases")
     p.add_argument("path")

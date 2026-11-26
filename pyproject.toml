@@ -43,7 +43,7 @@ version = { attr = "eli_sdk.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-eli_sdk = ["py.typed", "eli.pub", "schemas/*.json"]
+eli_sdk = ["py.typed", "eli.pub", "release.pub", "revoked.list", "schemas/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

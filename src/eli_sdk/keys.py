@@ -80,7 +80,7 @@ def eli_public_key():
     """ELI's own verification key. Every ELI product checks its keys against it."""
     from importlib.resources import files
 
-    return load_public_key(files("eli_sdk").joinpath("eli.pub").read_bytes())
+    return load_public_key(files(__package__ or "eli_sdk").joinpath("eli.pub").read_bytes())
 
 
 def _when(text: Any) -> datetime | None:
@@ -108,6 +108,10 @@ class License:
     customer_ref: str | None = None
     format: int = PLATFORM_FORMAT
     fingerprint: str = ""
+    # Who signed it: "" for ELI's own key, otherwise the id of the certified issuer.
+    issuer_id: str = ""
+    # The machine it is bound to (machine.fingerprint()), or "" for a key any machine may use.
+    machine: str = ""
 
     @property
     def label(self) -> str:
@@ -117,9 +121,17 @@ class License:
     def perpetual(self) -> bool:
         return not self.expires_at
 
+    @property
+    def trial(self) -> bool:
+        return self.tier == "trial"
+
     def expired(self, now: datetime | None = None) -> bool:
         ends = _when(self.expires_at)
         return ends is not None and (now or datetime.now(timezone.utc)) > ends
+
+    def bound_elsewhere(self, machine: str | None) -> bool:
+        """True when the key names a machine and it is not this one."""
+        return bool(self.machine) and machine is not None and self.machine != str(machine).lower()
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -128,16 +140,102 @@ class License:
             "major_version": self.major_version, "includes": dict(self.includes),
             "expires_at": self.expires_at, "customer_ref": self.customer_ref,
             "format": self.format, "fingerprint": self.fingerprint,
+            "issuer_id": self.issuer_id, "machine": self.machine,
         }
+
+
+@dataclass(frozen=True)
+class IssuerCertificate:
+    """ELI's offline key vouching for an issuer key (eli_sdk.issuing.certify_issuer)."""
+
+    issuer_id: str
+    public_key: bytes
+    not_before: str
+    not_after: str
+    products: tuple[str, ...]
+    may_revoke: bool
+
+    def covers(self, product: str) -> bool:
+        return "*" in self.products or product in self.products
+
+    def valid_at(self, moment: Any) -> bool:
+        when, start, end = _when(moment), _when(self.not_before), _when(self.not_after)
+        return when is not None and start is not None and end is not None and start <= when <= end
+
+
+def _split(token: str, prefix: str, what: str) -> tuple[bytes, bytes]:
+    text = str(token or "").strip()
+    if not text.upper().startswith(prefix) or text.count(".") != 1:
+        raise InvalidKey(f"not an ELI {what}")
+    body_part, sig_part = text[len(prefix):].split(".", 1)
+    try:
+        return b64url_decode(body_part), b64url_decode(sig_part)
+    except ValueError:
+        raise InvalidKey(f"the {what} is not valid base64") from None
+
+
+def _signed_by(verifier: Any, signature: bytes, body: bytes) -> bool:
+    from cryptography.exceptions import InvalidSignature
+
+    try:
+        verifier.verify(signature, body)
+        return True
+    except InvalidSignature:
+        return False
+
+
+def _json_object(body: bytes, what: str) -> dict[str, Any]:
+    try:
+        raw = json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        raise InvalidKey(f"the {what}'s contents are not JSON") from None
+    if not isinstance(raw, dict):
+        raise InvalidKey(f"the {what}'s contents are not an object")
+    return raw
+
+
+def read_certificate(token: str, public_key: Any = None) -> IssuerCertificate:
+    """Verify an issuer certificate against ELI's key (or the one given). Raises InvalidKey."""
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+    body, signature = _split(token, "ELICERT-", "issuer certificate")
+    verifier = eli_public_key() if public_key is None else load_public_key(public_key)
+    if not _signed_by(verifier, signature, body):
+        raise InvalidKey("the issuer certificate is not signed by ELI")
+    raw = _json_object(body, "issuer certificate")
+    if raw.get("type") != "eli-issuer":
+        raise InvalidKey("not an issuer certificate")
+    try:
+        cert = IssuerCertificate(
+            issuer_id=str(raw["issuer_id"]),
+            public_key=b64url_decode(str(raw["public_key"])),
+            not_before=str(raw["not_before"]),
+            not_after=str(raw["not_after"]),
+            products=tuple(str(p).lower() for p in raw.get("products") or ["*"]),
+            may_revoke=bool(raw.get("may_revoke", False)),
+        )
+        Ed25519PublicKey.from_public_bytes(cert.public_key)
+    except (KeyError, TypeError, ValueError) as exc:
+        raise InvalidKey(f"the issuer certificate is incomplete ({exc})") from None
+    if _when(cert.not_before) is None or _when(cert.not_after) is None:
+        raise InvalidKey("the issuer certificate's dates are unreadable")
+    return cert
+
+
+def _issuer_verifier(cert: IssuerCertificate):
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+    return Ed25519PublicKey.from_public_bytes(cert.public_key)
 
 
 def read_key(key: str, public_key: Any = None) -> License:
     """Verify a key and return what it grants. Raises InvalidKey.
 
-    Checked against ELI's own key unless another is given.
+    A key is signed by ELI's own key, or by an issuer key that ELI's key has certified: then
+    the certificate travels inside the key, and the key must have been issued while the
+    certificate was valid, for a product it covers. Checked against ELI's own key unless
+    another is given.
     """
-    from cryptography.exceptions import InvalidSignature
-
     text = normalize(key)
     if not _SHAPE.match(text):
         raise InvalidKey("not an ELI licence key")
@@ -147,20 +245,37 @@ def read_key(key: str, public_key: Any = None) -> License:
     except ValueError:
         raise InvalidKey("the key is not valid base64") from None
     try:
-        verifier = eli_public_key() if public_key is None else load_public_key(public_key)
-        verifier.verify(signature, body)
-    except InvalidSignature:
-        raise InvalidKey("the key's signature is invalid") from None
+        root = eli_public_key() if public_key is None else load_public_key(public_key)
+    except InvalidKey:
+        raise
+    except Exception as exc:  # unreadable key file
+        raise InvalidKey(f"the public key cannot be read ({exc})") from None
+
+    if _signed_by(root, signature, body):
+        raw = _json_object(body, "key")
+        if raw.get("issuer"):
+            raise InvalidKey("a key signed by ELI's own key carries no issuer certificate")
+        return _license(raw, fingerprint(text))
+
     try:
         raw = json.loads(body.decode("utf-8"))
     except (UnicodeDecodeError, ValueError):
-        raise InvalidKey("the key's contents are not JSON") from None
-    if not isinstance(raw, dict):
-        raise InvalidKey("the key's contents are not an object")
-    return _license(raw, fingerprint(text))
+        raw = None
+    certificate = raw.get("issuer") if isinstance(raw, dict) else None
+    if not certificate:
+        raise InvalidKey("the key's signature is invalid")
+    cert = read_certificate(str(certificate), root)
+    if not _signed_by(_issuer_verifier(cert), signature, body):
+        raise InvalidKey("the key's signature is invalid")
+    lic = _license(raw, fingerprint(text), issuer_id=cert.issuer_id)
+    if not cert.covers(lic.product):
+        raise InvalidKey(f"issuer {cert.issuer_id!r} is not certified for {lic.label}")
+    if not cert.valid_at(lic.issued_at):
+        raise InvalidKey(f"the key was issued outside issuer {cert.issuer_id!r}'s certificate")
+    return lic
 
 
-def _license(raw: dict[str, Any], key_print: str) -> License:
+def _license(raw: dict[str, Any], key_print: str, *, issuer_id: str = "") -> License:
     try:
         lic = License(
             license_id=str(raw["license_id"]),
@@ -174,6 +289,8 @@ def _license(raw: dict[str, Any], key_print: str) -> License:
             customer_ref=raw.get("customer_ref"),
             format=int(raw.get("version", PLATFORM_FORMAT)),
             fingerprint=key_print,
+            issuer_id=issuer_id,
+            machine=str(raw.get("machine") or "").lower(),
         )
     except (KeyError, TypeError, ValueError) as exc:
         raise InvalidKey(f"the key's contents are incomplete ({exc})") from None
@@ -188,6 +305,10 @@ def _license(raw: dict[str, Any], key_print: str) -> License:
         raise InvalidKey("the key's format does not match its product")
     if lic.major_version < 1:
         raise InvalidKey("the key names no version line")
+    if lic.trial and not lic.expires_at:
+        raise InvalidKey("a trial key must end")
+    if lic.expires_at and _when(lic.expires_at) is None:
+        raise InvalidKey("the key's end date is unreadable")
     check_includes(lic.product, lic.includes)
     return lic
 
@@ -214,35 +335,54 @@ class Entitlement:
 
 
 def entitlement(product: str, licenses: Iterable[License], *, version: str | Version | None = None,
-                now: datetime | None = None) -> Entitlement:
+                now: datetime | None = None, revocations: Any = None,
+                machine: str | None = None) -> Entitlement:
     """Whether the licences cover a product, at a version if one is given.
 
     A product is covered by a key of its own, or, for a bundle, by an ELI v3 key that includes
     it. A key covers its version line and every earlier one: whoever bought 4.x may run 3.x.
+    A licence that has been withdrawn (``revocations``) covers nothing, and nor does a key bound
+    to a machine other than ``machine``. A paid key is preferred to a trial.
     """
     product = str(product or "").lower()
     label = product_label(product)
     line = major_line(version) if version is not None else None
-    held = list(licenses)
+    held = sorted(licenses, key=lambda lic: lic.trial)  # paid keys first
     reason = f"no {label} licence"
+
+    def unusable(lic: License) -> str:
+        withdrawn = revocations.why(lic) if revocations is not None else ""
+        if withdrawn:
+            return withdrawn
+        if lic.bound_elsewhere(machine):
+            return f"this {lic.label} key is for another machine"
+        return ""
 
     for lic in held:
         if lic.product != product:
             continue
-        if lic.expired(now):
-            reason = f"the {label} licence has expired"
+        problem = unusable(lic)
+        if problem:
+            reason = problem
+        elif lic.expired(now):
+            reason = (f"the {label} trial has expired" if lic.trial
+                      else f"the {label} licence has expired")
         elif line is not None and lic.major_version < line:
             reason = (f"your {label} licence covers {label} {lic.major_version}.x; "
                       f"{version} needs an upgrade")
         else:
-            return Entitlement(product, True, f"{label} licence", lic)
+            return Entitlement(product, True, f"{label} trial" if lic.trial else f"{label} licence",
+                               lic)
 
     if product != PLATFORM:
         for lic in held:
             if lic.product != PLATFORM or product not in lic.includes:
                 continue
             covered = int(lic.includes[product])
-            if lic.expired(now):
+            problem = unusable(lic)
+            if problem:
+                reason = problem
+            elif lic.expired(now):
                 reason = "the ELI v3 licence that includes it has expired"
             elif line is not None and covered < line:
                 reason = (f"your ELI v3 licence includes {label} {covered}.x; "
@@ -266,8 +406,12 @@ def shared_directory() -> Path:
     return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "eli-keys"
 
 
+REVOCATIONS_FILE = "revocations.list"
+
+
 class KeyStore:
-    """Licence keys kept as files, one per product, in a folder."""
+    """Licence keys kept as files, one per product, in a folder, with the revocation lists the
+    products have learnt of."""
 
     def __init__(self, directory: str | os.PathLike[str]):
         self.directory = Path(directory).expanduser()
@@ -280,20 +424,48 @@ class KeyStore:
     def _path(self, product: str) -> Path:
         return self.directory / f"{product}.key"
 
-    def add(self, key: str, public_key: Any = None) -> License:
-        """Verify a key and keep it, replacing any key held for the same product."""
-        lic = read_key(key, public_key)
+    def _write(self, path: Path, text: str) -> None:
         self.directory.mkdir(parents=True, exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=self.directory, prefix=".key-")
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                handle.write(normalize(key) + "\n")
+                handle.write(text)
             os.chmod(tmp, 0o600)
-            os.replace(tmp, self._path(lic.product))
+            os.replace(tmp, path)
         finally:
             if os.path.exists(tmp):
                 os.unlink(tmp)
+
+    def add(self, key: str, public_key: Any = None, *, machine: str | None = None,
+            now: datetime | None = None) -> License:
+        """Verify a key and keep it, replacing any key held for the same product.
+
+        Refused: a key that has been withdrawn, one bound to another machine, and a trial key
+        offered over a paid key that still works (it would take the paid key's place).
+        """
+        lic = read_key(key, public_key)
+        if lic.machine and machine is None:
+            from .machine import fingerprint as this_machine
+
+            machine = this_machine()
+        if lic.bound_elsewhere(machine):
+            raise InvalidKey(f"this {lic.label} key is for another machine")
+        withdrawn = self.revocations(public_key).why(lic)
+        if withdrawn:
+            raise InvalidKey(withdrawn)
+        if lic.trial:
+            current = self._held(lic.product, public_key)
+            if current is not None and not current.trial and not current.expired(now):
+                raise InvalidKey(f"this machine already holds a paid {lic.label} licence")
+        self._write(self._path(lic.product), normalize(key) + "\n")
         return lic
+
+    def _held(self, product: str, public_key: Any = None) -> License | None:
+        path = self._path(product)
+        try:
+            return read_key(path.read_text(encoding="utf-8"), public_key) if path.is_file() else None
+        except (InvalidKey, OSError):
+            return None
 
     def remove(self, product: str) -> bool:
         path = self._path(product)
@@ -312,6 +484,38 @@ class KeyStore:
                 continue
         return held
 
+    # ── revocation ──────────────────────────────────────────────────────────
+    def revocations(self, public_key: Any = None):
+        """The lists shipped with this SDK and every newer one saved here."""
+        from .revocations import shipped
+
+        known = shipped(public_key)
+        path = self.directory / REVOCATIONS_FILE
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+        except OSError:
+            lines = []
+        known.add_tokens(lines, public_key)
+        return known
+
+    def add_revocations(self, token: str, public_key: Any = None) -> bool:
+        """Keep a revocation list if it verifies and is newer than the one held from its signer.
+        Returns whether anything changed. Raises InvalidKey for a list that does not verify."""
+        from .revocations import read_revocations
+
+        rev = read_revocations(token, public_key)
+        known = self.revocations(public_key)
+        if not known.add(rev):
+            return False
+        self._write(self.directory / REVOCATIONS_FILE, "\n".join(known.tokens()) + "\n")
+        return True
+
     def entitlement(self, product: str, public_key: Any = None, *, version: str | None = None,
-                    now: datetime | None = None) -> Entitlement:
-        return entitlement(product, self.licenses(public_key), version=version, now=now)
+                    now: datetime | None = None, machine: str | None = None) -> Entitlement:
+        held = self.licenses(public_key)
+        if machine is None and any(lic.machine for lic in held):
+            from .machine import fingerprint as this_machine
+
+            machine = this_machine()
+        return entitlement(product, held, version=version, now=now,
+                           revocations=self.revocations(public_key), machine=machine)

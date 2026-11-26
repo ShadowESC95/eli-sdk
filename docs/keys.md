@@ -31,6 +31,8 @@ The prefix is case-insensitive, and surrounding whitespace is ignored.
 | `product` | `eli`, or an official bundle: `legal`, `vr`, `healthcare`, `finance` |
 | `major_version` | The version line the key covers |
 | `includes` | ELI keys only: bundles the licence includes, with the line each covers |
+| `machine` | Optional: the one machine the key works on (`eli-sdk machine` prints it). Trial keys from the store carry it |
+| `issuer` | Optional: the certificate of the issuer key that signed it (below) |
 
 Keys issued before `product` existed have no `product`, `major_version` or `includes`. They are
 ELI v3 keys: `product` is `eli` and `major_version` is `3`.
@@ -73,3 +75,50 @@ Releases before 1.0 belong to the 1.x line. An expired key covers nothing.
 
 Seats aren't enforced across machines; they are part of the licence terms. Machine binding, if an
 application wants it, is the application's own business.
+
+## Issuers
+
+ELI's own signing key stays offline. An online shop signs with an *issuer* key instead, and
+ELI's key certifies it (`eli_sdk.issuing.certify_issuer`):
+
+```
+ELICERT-<body>.<signature by ELI's key>
+```
+
+The body names the issuer (`issuer_id`), its Ed25519 public key, the period it may sign in
+(`not_before`, `not_after`), the products it may sign for (`["*"]` for all) and whether it may
+withdraw licences it issued (`may_revoke`). A key the issuer signs carries the certificate in its
+`issuer` field. It is accepted when the certificate verifies against ELI's key, the key's
+signature verifies against the issuer key, the key was issued inside the certificate's period,
+and its product is covered. ELI builds before SDK 1.2 refuse such keys.
+
+## Revocation
+
+```
+ELIREV-<body>.<signature>
+```
+
+A signed, numbered, complete list of withdrawn `licences` and (from ELI's key only) withdrawn
+`issuers`. A later list from the same signer replaces the earlier one. An issuer's list withdraws
+only keys that issuer made. Products read the lists shipped in the SDK (`eli_sdk/revoked.list`)
+and those saved in the key folder (`revocations.list`, written by `KeyStore.add_revocations`).
+
+## Trials
+
+Every product may run for seven days before a key is entered (`TRIAL_DAYS`), and a key can be
+entered at any time. `LocalTrial` keeps the trial so the simple ways round it fail: its record is
+mirrored to several places in the account (and the Windows registry), found from the account
+itself rather than environment variables, sealed with a code tied to the machine, protected
+against the clock being set back, and not restarted where the product has been used before. A
+trial key from the store (`eli_sdk.store.request_trial_key`) is a signed `trial` key bound to the
+machine, given once per machine and product.
+
+A key store never lets a trial key replace a paid key that still works, and `entitlement`
+prefers a paid key to a trial.
+
+## Release manifests
+
+Products shipped as Python source carry `RELEASE.manifest`, a signed list of every Python
+file's SHA-256 (`eli-sdk manifest`, signed with ELI's *release* key, `eli_sdk/release.pub`).
+`eli_sdk.integrity.check_tree` says what changed, was removed or was added; the product refuses
+to start until it is reinstalled.

@@ -17,6 +17,10 @@ CURRENT_PLATFORM_MAJOR = 3
 # Keys issued before products existed name none and were all ELI v3 keys.
 LEGACY_MAJOR = 3
 
+# What a key of each tier is for, unless the key says otherwise: seats, and how long a trial lasts.
+TIER_SEATS: dict[str, int] = {"trial": 1, "personal": 1, "pro": 3, "enterprise": 10}
+TRIAL_DAYS = 7
+
 OFFICIAL_BUNDLES: dict[str, str] = {
     "legal": "ELI Legal",
     "vr": "ELI VR",
