@@ -85,6 +85,14 @@ covers nothing at all until it is activated.
 
 ## Activation
 
+**ELI's products never go online.** A licence for computers to be added (format 3) is the
+seller's record of what was bought; each computer gets its own key, made by the seller from that
+computer's activation code (`eli_sdk.activation.activation_code()`, which every product's licence
+screen shows) with `issuing.activated_body` and `sign_key`, and kept with `KeyStore.add`. A product
+given the format 3 key itself (`NeedsActivation`) tells the person to send the seller that code.
+The online path below (a licence store that counts computers itself) exists for a seller who runs
+one; no ELI product uses it.
+
 A key that was bought is a key to be activated (format 3): the licence (product, tier, seats,
 version line, add-ons, end date, customer) for no computer yet. On its own it opens nothing, and
 SDKs and products from before 1.3 refuse it outright ("unsupported key format 3"), so it cannot be
