@@ -21,7 +21,7 @@ The prefix is case-insensitive, and surrounding whitespace is ignored.
 
 | Field | Meaning |
 |---|---|
-| `version` | Key format: `1` for a key to ELI itself, `2` for a key to a bundle |
+| `version` | Key format: `1` for a key to ELI itself, `2` for a key to a bundle, `3` for a key to be activated (any product, below) |
 | `license_id` | The licence this key belongs to |
 | `tier` | `trial`, `personal`, `pro` or `enterprise` |
 | `seats` | Machines or seats the licence is for (at least 1) |
@@ -32,6 +32,7 @@ The prefix is case-insensitive, and surrounding whitespace is ignored.
 | `major_version` | The version line the key covers |
 | `includes` | ELI keys only: bundles the licence includes, with the line each covers |
 | `machine` | Optional: the one machine the key works on (`eli-sdk machine` prints it). Trial keys from the store carry it |
+| `activation` | Optional: the store's id for one computer's activation of the licence (keys the store made for that computer) |
 | `issuer` | Optional: the certificate of the issuer key that signed it (below) |
 
 Keys issued before `product` existed have no `product`, `major_version` or `includes`. They are
@@ -42,7 +43,8 @@ ELI v3 keys: `product` is `eli` and `major_version` is `3`.
 A key is refused when:
 
 - the signature doesn't verify against the public key;
-- `version` isn't 1 or 2, or doesn't match the product (1 for `eli`, 2 for a bundle);
+- `version` isn't 1, 2 or 3, or (1 and 2) doesn't match the product (1 for `eli`, 2 for a bundle);
+- a format 3 key names a `machine` or an `activation`, or a key names an `activation` and no `machine`;
 - `tier` isn't one of the four;
 - `product` isn't a product this SDK knows (a newer SDK may);
 - a bundle's key has `includes`, or `includes` names something that isn't a valid bundle id.
@@ -78,8 +80,36 @@ A product is covered by a key of its own or, for a bundle, by an ELI key that in
 A key covers its version line and every earlier one: a 2.x key runs 1.x and 2.x, not 3.0.
 Releases before 1.0 belong to the 1.x line. An expired key covers nothing.
 
-Seats aren't enforced across machines; they are part of the licence terms. Machine binding, if an
-application wants it, is the application's own business.
+A key bound to a machine (`machine`) covers nothing on any other. A key to be activated (format 3)
+covers nothing at all until it is activated.
+
+## Activation
+
+A key that was bought is a key to be activated (format 3): the licence (product, tier, seats,
+version line, add-ons, end date, customer) for no computer yet. On its own it opens nothing, and
+SDKs and products from before 1.3 refuse it outright ("unsupported key format 3"), so it cannot be
+passed round to copies that would not count.
+
+`eli_sdk.activation.activate(key)` sends it to the store once, with this computer's fingerprint
+(`POST /v1/activate`). The store counts the computers the licence is on against its `seats`. With a
+seat free, or for a computer already counted, it returns that computer's own key: the same licence
+in format 1 or 2, with `machine` set to the computer and `activation` naming this activation,
+signed by the store's issuer key. That key is what the product keeps (`KeyStore.add` refuses the
+format 3 key itself, with `NeedsActivation`), and it works offline from then on. With every seat
+taken the store refuses with `code` `seats_full`, and the buyer is told how to free one.
+
+A seat is given back by `eli_sdk.activation.deactivate(product)` (`POST /v1/deactivate`, sending
+that computer's own key, which only it holds), or on the store's activations page
+(`/activations`), or by support. A computer released without being deactivated (lost, broken) has
+its `activation` added to the store's revocation list, which withdraws that computer's key and
+nothing else.
+
+A computer that cannot go online is activated on the store's page (`/activate`) from any other
+device, with the computer's activation code (`eli_sdk.activation.activation_code()`: its
+fingerprint in groups of eight).
+
+What is sent: the key and the computer's fingerprint, a one-way hash of the operating system's
+install id (not its name, address or anything about the person).
 
 ## Issuers
 
@@ -103,8 +133,8 @@ and its product is covered. ELI builds before SDK 1.2 refuse such keys.
 ELIREV-<body>.<signature>
 ```
 
-A signed, numbered, complete list of withdrawn `licences` and (from ELI's key only) withdrawn
-`issuers`. A later list from the same signer replaces the earlier one. An issuer's list withdraws
+A signed, numbered, complete list of withdrawn `licences`, single computers' `activations`
+released from a licence, and (from ELI's key only) withdrawn `issuers`. A later list from the same signer replaces the earlier one. An issuer's list withdraws
 only keys that issuer made. Products read the lists shipped in the SDK (`eli_sdk/revoked.list`)
 and those saved in the key folder (`revocations.list`, written by `KeyStore.add_revocations`).
 
@@ -116,7 +146,10 @@ mirrored to several places in the account (and the Windows registry), found from
 itself rather than environment variables, sealed with a code tied to the machine, protected
 against the clock being set back, and not restarted where the product has been used before. A
 trial key from the store (`eli_sdk.store.request_trial_key`) is a signed `trial` key bound to the
-machine, given once per machine and product.
+machine, given once per machine and product. `eli_sdk.activation.anchor_trial` asks for it once
+the trial has started, when the store can be reached, and brings the trial's end forward to the
+store's (`LocalTrial.no_later_than`): a trial whose records were deleted ends when the computer's
+first one did.
 
 A key store never lets a trial key replace a paid key that still works, and `entitlement`
 prefers a paid key to a trial.

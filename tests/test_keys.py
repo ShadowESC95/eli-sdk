@@ -62,7 +62,7 @@ def test_the_public_key_must_be_ed25519(issuer, tmp_path):
 
 @pytest.mark.parametrize("fields,error", [
     ({"tier": "platinum"}, "unknown tier"),
-    ({"version": 3}, "unsupported key format"),
+    ({"version": 4}, "unsupported key format"),
     ({"product": "legal", "version": 1}, "does not match its product"),
     ({"includes": {"legal": 0}}, "version line of 1"),
     ({"major_version": -1}, "no version line"),

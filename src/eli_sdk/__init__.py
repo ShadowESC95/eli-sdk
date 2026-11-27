@@ -1,12 +1,22 @@
 """Build on ELI: licence keys, the bundle contract and marketplace packages."""
 from __future__ import annotations
 
-__version__ = "1.2.1"
+__version__ = "1.3.0"
 
+from .activation import ActivationError, activation_code, anchor_trial
 from .bundles import CONTRACT, Bundle, BundleReport, check_bundle, read_bundle
-from .errors import InvalidKey, InvalidManifest, SDKError
-from .issuing import certify_issuer, issue, licence_body, new_signing_key, sign_key, sign_revocations
+from .errors import InvalidKey, InvalidManifest, NeedsActivation, SDKError
+from .issuing import (
+    activated_body,
+    certify_issuer,
+    issue,
+    licence_body,
+    new_signing_key,
+    sign_key,
+    sign_revocations,
+)
 from .keys import (
+    ACTIVATION_FORMAT,
     Entitlement,
     IssuerCertificate,
     KeyStore,
@@ -32,11 +42,13 @@ from .trial import LocalTrial, TrialStatus
 from .versions import Version, VersionRange
 
 __all__ = [
+    "ActivationError", "activation_code", "anchor_trial",
     "CONTRACT", "Bundle", "BundleReport", "check_bundle", "read_bundle",
-    "InvalidKey", "InvalidManifest", "SDKError",
-    "Entitlement", "IssuerCertificate", "KeyStore", "License", "eli_public_key", "entitlement",
-    "read_certificate", "read_key",
-    "certify_issuer", "issue", "licence_body", "new_signing_key", "sign_key", "sign_revocations",
+    "InvalidKey", "InvalidManifest", "NeedsActivation", "SDKError",
+    "ACTIVATION_FORMAT", "Entitlement", "IssuerCertificate", "KeyStore", "License", "eli_public_key",
+    "entitlement", "read_certificate", "read_key",
+    "activated_body", "certify_issuer", "issue", "licence_body", "new_signing_key", "sign_key",
+    "sign_revocations",
     "RevocationList", "Revocations", "read_revocations",
     "LocalTrial", "TrialStatus", "TIER_SEATS", "TRIAL_DAYS",
     "PackageReport", "check_package", "commerce", "compatible", "release_digest",
